@@ -1,0 +1,2015 @@
+openapi: 3.0.3
+info:
+  title: J&K Cabinetry API
+  description: |
+    REST API for the J&K Cabinetry wholesale cabinetry platform.
+
+    ## Base URL
+    - Production: `https://api.jkcabinetryct.com/api/v1`
+    - Local: `http://localhost:9879/api/v1`
+
+    ## Authentication
+    Most endpoints require a Bearer access token:
+    ```
+    Authorization: Bearer <accessToken>
+    ```
+
+    Obtain tokens via `POST /auth/login` or `POST /auth/refresh-token`.
+
+    ## Response format
+    ```json
+    {
+      "success": true,
+      "statusCode": 200,
+      "message": "Optional message",
+      "data": {},
+      "meta": { "page": 1, "limit": 10, "totalResult": 100, "totalPages": 10 },
+      "timestamp": "2026-06-15T12:00:00.000Z"
+    }
+    ```
+
+    ## Roles
+    | Role | Value |
+    |------|-------|
+    | Super Admin | `super_admin` |
+    | Admin | `admin` |
+    | Supporting Admin | `supporting_admin` |
+    | Customer / User | `user` |
+  version: 1.0.0
+  contact:
+    name: J&K Cabinetry
+    url: https://jkcabinetryct.com
+
+servers:
+  - url: https://api.jkcabinetryct.com/api/v1
+    description: Production
+  - url: http://localhost:9879/api/v1
+    description: Local development
+
+tags:
+  - name: System
+  - name: Auth
+  - name: Users
+  - name: Orders
+  - name: Parts
+  - name: Cabinetry
+  - name: Cabinetry Categories
+  - name: Collections
+  - name: Stock Items
+  - name: Stock Item Titles
+  - name: Settings
+  - name: Chat
+  - name: Messages
+  - name: Analytics
+  - name: Contact
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        statusCode:
+          type: integer
+        message:
+          type: string
+        data:
+          type: object
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+        timestamp:
+          type: string
+          format: date-time
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalResult:
+          type: integer
+        totalPages:
+          type: integer
+
+    PaginationQuery:
+      type: object
+      properties:
+        page:
+          type: integer
+          default: 1
+        limit:
+          type: integer
+          default: 10
+        sortBy:
+          type: string
+        sortOrder:
+          type: string
+          enum: [asc, desc]
+
+    Tokens:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+
+    ShippingAddress:
+      type: object
+      required: [firstName, lastName, phoneNumber, address, email, country, city, state, zipCode]
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        companyName:
+          type: string
+        phoneNumber:
+          type: string
+        address:
+          type: string
+        addressLine2:
+          type: string
+        email:
+          type: string
+          format: email
+        country:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        zipCode:
+          type: string
+
+    OrderItem:
+      type: object
+      required: [partsId, quantity, totalPrice]
+      properties:
+        partsId:
+          type: string
+        isAssemblyPrice:
+          type: boolean
+          default: false
+        quantity:
+          type: integer
+          minimum: 1
+        totalPrice:
+          type: number
+          minimum: 0
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        statusCode:
+          type: integer
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      servers:
+        - url: https://api.jkcabinetryct.com
+        - url: http://localhost:9879
+      responses:
+        '200':
+          description: Server is healthy
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user (admin flow)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password, role]
+              properties:
+                fullName:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                role:
+                  type: string
+                  enum: [admin, super_admin, supporting_admin, user]
+      responses:
+        '201':
+          description: User registered
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          user:
+                            type: object
+                          tokens:
+                            $ref: '#/components/schemas/Tokens'
+
+  /auth/verify-otp:
+    post:
+      tags: [Auth]
+      summary: Verify email OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp]
+              properties:
+                email:
+                  type: string
+                  format: email
+                otp:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+      responses:
+        '200':
+          description: OTP verified
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request password reset OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: OTP sent
+
+  /auth/resend-otp:
+    post:
+      tags: [Auth]
+      summary: Resend verification OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: OTP resent
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password with verified OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, newPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password reset
+
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change password (authenticated)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword:
+                  type: string
+                  minLength: 8
+                newPassword:
+                  type: string
+                  minLength: 8
+      responses:
+        '200':
+          description: Password changed
+    patch:
+      tags: [Auth]
+      summary: Change password (authenticated, alias)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword:
+                  type: string
+                newPassword:
+                  type: string
+      responses:
+        '200':
+          description: Password changed
+
+  /auth/refresh-token:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: New tokens issued
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout and invalidate refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Logged out
+
+  /user/create-user:
+    post:
+      tags: [Users]
+      summary: Register wholesale customer (public)
+      description: Multipart form with optional document uploads.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [firstName, lastName, email, password, phoneNumber]
+              properties:
+                firstName:
+                  type: string
+                lastName:
+                  type: string
+                email:
+                  type: string
+                password:
+                  type: string
+                phoneNumber:
+                  type: string
+                companyName:
+                  type: string
+                companyWebsite:
+                  type: string
+                address:
+                  type: string
+                city:
+                  type: string
+                state:
+                  type: string
+                country:
+                  type: string
+                zipCode:
+                  type: string
+                businessType:
+                  type: string
+                  enum: [contractor, dealer, salesRepresentative, showroom, builderDeveloper, distributor, retailer, onlineRetailer, other]
+                businessDocument:
+                  type: string
+                  format: binary
+                businessLicense:
+                  type: string
+                  format: binary
+                drivingLicense:
+                  type: string
+                  format: binary
+                salesTaxExemption:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: User created
+
+  /user/get-my-profile:
+    get:
+      tags: [Users]
+      summary: Get authenticated user profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile retrieved
+
+  /user/update-my-profile:
+    patch:
+      tags: [Users]
+      summary: Update authenticated user profile
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                profileImage:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Profile updated
+
+  /user/update-user-profile:
+    patch:
+      tags: [Users]
+      summary: Update user profile (admin or self)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Profile updated
+
+  /user/delete-my-profile:
+    delete:
+      tags: [Users]
+      summary: Delete own profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Profile deleted
+
+  /user/get-all-users:
+    get:
+      tags: [Users]
+      summary: List all customers (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/schemas/PaginationQuery'
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Users list
+
+  /user/get-all-users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get single customer (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User details
+
+  /user/get-all-users/status/{userId}:
+    patch:
+      tags: [Users]
+      summary: Update user status (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [verified, unverified, blocked, deleted, banned]
+      responses:
+        '200':
+          description: Status updated
+
+  /user/get-all-users/verify/{userId}:
+    patch:
+      tags: [Users]
+      summary: Verify user account (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User verified
+
+  /user/get-all-users/reject/{userId}:
+    patch:
+      tags: [Users]
+      summary: Reject user registration (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User rejected
+
+  /user/admin-supporting-admin:
+    post:
+      tags: [Users]
+      summary: Create admin or supporting admin (super admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+                role:
+                  type: string
+                  enum: [admin, user, super_admin, supporting_admin]
+                message:
+                  type: string
+      responses:
+        '201':
+          description: Admin created
+    get:
+      tags: [Users]
+      summary: List admins and supporting admins
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: role
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Admin list
+
+  /user/admin-supporting-admin/{userId}:
+    get:
+      tags: [Users]
+      summary: Get single admin user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Admin details
+
+  /user/admin-supporting-admin/delete/{userId}:
+    delete:
+      tags: [Users]
+      summary: Delete admin user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Admin deleted
+
+  /order:
+    get:
+      tags: [Orders]
+      summary: List all orders (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+      responses:
+        '200':
+          description: Orders list
+    post:
+      tags: [Orders]
+      summary: Create order
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, subtotal, totalPrice]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/OrderItem'
+                subtotal:
+                  type: number
+                totalPrice:
+                  type: number
+                shippingAddress:
+                  $ref: '#/components/schemas/ShippingAddress'
+                notes:
+                  type: string
+      responses:
+        '201':
+          description: Order created
+
+  /order/my-orders:
+    get:
+      tags: [Orders]
+      summary: Get current user's orders
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User orders
+
+  /order/my-orders/stats:
+    get:
+      tags: [Orders]
+      summary: Get current user's order statistics
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Order stats
+
+  /order/order-number/{orderNumber}:
+    get:
+      tags: [Orders]
+      summary: Get order by order number
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: orderNumber
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order details
+
+  /order/send-payment-link:
+    post:
+      tags: [Orders]
+      summary: Send payment link email for an order
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, payableAmount, paymentLink]
+              properties:
+                orderId:
+                  type: string
+                payableAmount:
+                  type: number
+                paymentLink:
+                  type: string
+      responses:
+        '200':
+          description: Payment link sent
+
+  /order/{id}:
+    get:
+      tags: [Orders]
+      summary: Get order by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order details
+    patch:
+      tags: [Orders]
+      summary: Update order (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/OrderItem'
+                subtotal:
+                  type: number
+                shippingCost:
+                  type: number
+                tax:
+                  type: number
+                totalPrice:
+                  type: number
+                shippingAddress:
+                  $ref: '#/components/schemas/ShippingAddress'
+                status:
+                  type: string
+                  enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+                notes:
+                  type: string
+      responses:
+        '200':
+          description: Order updated
+    delete:
+      tags: [Orders]
+      summary: Soft-delete order (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order deleted
+
+  /order/{id}/status:
+    patch:
+      tags: [Orders]
+      summary: Update order status (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [pending, confirmed, processing, shipped, delivered, cancelled]
+      responses:
+        '200':
+          description: Status updated
+
+  /parts:
+    get:
+      tags: [Parts]
+      summary: List parts (authenticated)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: stockItemId
+          in: query
+          schema:
+            type: string
+        - name: stockItemTitleId
+          in: query
+          schema:
+            type: string
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Parts list
+    post:
+      tags: [Parts]
+      summary: Create part (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, code, description, stockItemId, stockItemTitleId]
+              properties:
+                title:
+                  type: string
+                code:
+                  type: string
+                description:
+                  type: string
+                stockItemId:
+                  type: string
+                stockItemTitleId:
+                  type: string
+                price:
+                  type: string
+                assemblyPrice:
+                  type: string
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Part created
+
+  /parts/slug/{slug}:
+    get:
+      tags: [Parts]
+      summary: Get part by slug (public)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Part details
+
+  /parts/{id}:
+    get:
+      tags: [Parts]
+      summary: Get part by ID (public)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Part details
+    patch:
+      tags: [Parts]
+      summary: Update part (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Part updated
+    delete:
+      tags: [Parts]
+      summary: Delete part (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Part deleted
+
+  /cabinetry:
+    get:
+      tags: [Cabinetry]
+      summary: List cabinetry lines (public)
+      parameters:
+        - name: cabinetryCategoryId
+          in: query
+          schema:
+            type: string
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cabinetry list
+    post:
+      tags: [Cabinetry]
+      summary: Create cabinetry line (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [code, color, description, cabinetryCategoryId]
+              properties:
+                code:
+                  type: string
+                color:
+                  type: string
+                description:
+                  type: string
+                cabinetryCategoryId:
+                  type: string
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Cabinetry created
+
+  /cabinetry/slug/{slug}:
+    get:
+      tags: [Cabinetry]
+      summary: Get cabinetry by slug (public)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cabinetry details
+
+  /cabinetry/get-cabinetry-by-stock-item/{id}:
+    get:
+      tags: [Cabinetry]
+      summary: Get cabinetry linked to a stock item (public)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cabinetry details
+
+  /cabinetry/{id}:
+    get:
+      tags: [Cabinetry]
+      summary: Get cabinetry by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cabinetry details
+    patch:
+      tags: [Cabinetry]
+      summary: Update cabinetry (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Cabinetry]
+      summary: Delete cabinetry (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+
+  /cabinetry-category:
+    get:
+      tags: [Cabinetry Categories]
+      summary: List categories
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Categories list
+    post:
+      tags: [Cabinetry Categories]
+      summary: Create category (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '201':
+          description: Category created
+
+  /cabinetry-category/{id}:
+    get:
+      tags: [Cabinetry Categories]
+      summary: Get category
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Category details
+    patch:
+      tags: [Cabinetry Categories]
+      summary: Update category (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Cabinetry Categories]
+      summary: Delete category (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+
+  /collections:
+    get:
+      tags: [Collections]
+      summary: List collections (public)
+      parameters:
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Collections list
+    post:
+      tags: [Collections]
+      summary: Create collection (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [code, color, description]
+              properties:
+                code:
+                  type: string
+                color:
+                  type: string
+                description:
+                  type: string
+                mainImage:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Collection created
+
+  /collections/slug/{slug}:
+    get:
+      tags: [Collections]
+      summary: Get collection by slug (public)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Collection details
+
+  /collections/{id}:
+    get:
+      tags: [Collections]
+      summary: Get collection by ID
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Collection details
+    patch:
+      tags: [Collections]
+      summary: Update collection (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Collections]
+      summary: Delete collection (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+
+  /stock-item:
+    get:
+      tags: [Stock Items]
+      summary: List stock items (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stock items list
+    post:
+      tags: [Stock Items]
+      summary: Create stock item (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '201':
+          description: Created
+
+  /stock-item/{id}:
+    get:
+      tags: [Stock Items]
+      summary: Get stock item (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Stock item details
+    patch:
+      tags: [Stock Items]
+      summary: Update stock item (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Stock Items]
+      summary: Delete stock item (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+
+  /stock-item-title:
+    get:
+      tags: [Stock Item Titles]
+      summary: List stock item titles (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: stockItemId
+          in: query
+          schema:
+            type: string
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Titles list
+    post:
+      tags: [Stock Item Titles]
+      summary: Create stock item title (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, stockItemId]
+              properties:
+                title:
+                  type: string
+                stockItemId:
+                  type: string
+      responses:
+        '201':
+          description: Created
+
+  /stock-item-title/{id}:
+    get:
+      tags: [Stock Item Titles]
+      summary: Get stock item title (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Title details
+    patch:
+      tags: [Stock Item Titles]
+      summary: Update stock item title (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Stock Item Titles]
+      summary: Delete stock item title (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+
+  /settings/all:
+    get:
+      tags: [Settings]
+      summary: Get all settings (public)
+      responses:
+        '200':
+          description: All settings
+
+  /settings/{type}:
+    get:
+      tags: [Settings]
+      summary: Get settings by type (public)
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [aboutUs, privacyPolicy, termsConditions]
+      responses:
+        '200':
+          description: Settings content
+
+  /settings:
+    post:
+      tags: [Settings]
+      summary: Create or update settings (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, content]
+              properties:
+                type:
+                  type: string
+                  enum: [aboutUs, privacyPolicy, termsConditions]
+                content:
+                  type: string
+      responses:
+        '200':
+          description: Settings saved
+
+  /chat:
+    get:
+      tags: [Chat]
+      summary: List chats for current user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: userName
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Chat list
+    post:
+      tags: [Chat]
+      summary: Create one-to-one chat
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                receiverId:
+                  type: string
+      responses:
+        '201':
+          description: Chat created
+
+  /chat/group-chat:
+    post:
+      tags: [Chat]
+      summary: Create group chat
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '201':
+          description: Group chat created
+
+  /chat/{chatId}:
+    get:
+      tags: [Chat]
+      summary: Get single chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chat details
+    delete:
+      tags: [Chat]
+      summary: Delete chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Chat deleted
+
+  /chat/{chatId}/participants:
+    post:
+      tags: [Chat]
+      summary: Add participant to group chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Participant added
+    delete:
+      tags: [Chat]
+      summary: Remove participant from group chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Participant removed
+
+  /chat/{chatId}/settings:
+    patch:
+      tags: [Chat]
+      summary: Update group chat settings
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Settings updated
+
+  /message/unviewed-count:
+    get:
+      tags: [Messages]
+      summary: Get unviewed message count
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Unviewed count
+
+  /message/send-message:
+    post:
+      tags: [Messages]
+      summary: Send a message
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [message, receiverId]
+              properties:
+                message:
+                  type: string
+                receiverId:
+                  type: string
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        '201':
+          description: Message sent
+
+  /message/get-all-messages/{receiverId}:
+    get:
+      tags: [Messages]
+      summary: Get messages with a user
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: receiverId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Messages list
+
+  /message/{messageId}:
+    put:
+      tags: [Messages]
+      summary: Update message text
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+      responses:
+        '200':
+          description: Message updated
+    patch:
+      tags: [Messages]
+      summary: Mark message as seen
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message marked seen
+    delete:
+      tags: [Messages]
+      summary: Delete message
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message deleted
+
+  /message/view-all-messages/{chatId}:
+    patch:
+      tags: [Messages]
+      summary: Mark all messages in a chat as viewed
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Messages viewed
+
+  /message/reaction/{messageId}:
+    post:
+      tags: [Messages]
+      summary: Add reaction to message
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [emoji]
+              properties:
+                emoji:
+                  type: string
+      responses:
+        '200':
+          description: Reaction added
+    delete:
+      tags: [Messages]
+      summary: Remove reaction from message
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reaction removed
+
+  /message/reply:
+    post:
+      tags: [Messages]
+      summary: Reply to a message
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [replyToId, chatId, receiverId, content]
+              properties:
+                replyToId:
+                  type: string
+                chatId:
+                  type: string
+                receiverId:
+                  type: string
+                content:
+                  type: object
+      responses:
+        '201':
+          description: Reply sent
+
+  /message/{messageId}/forward:
+    post:
+      tags: [Messages]
+      summary: Forward a message
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message forwarded
+
+  /message/{messageId}/pin/{chatId}:
+    post:
+      tags: [Messages]
+      summary: Pin message in chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message pinned
+
+  /message/{messageId}/unpin/{chatId}:
+    post:
+      tags: [Messages]
+      summary: Unpin message in chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Message unpinned
+
+  /message/{chatId}/search:
+    get:
+      tags: [Messages]
+      summary: Search messages in a chat
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: chatId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: searchTerm
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Search results
+
+  /analytics/dashboard-overview:
+    get:
+      tags: [Analytics]
+      summary: Dashboard overview metrics (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Dashboard data
+
+  /analytics/order-statistics:
+    get:
+      tags: [Analytics]
+      summary: Order statistics (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            enum: [daily, weekly, monthly, yearly]
+            default: daily
+        - name: year
+          in: query
+          description: Required when period is yearly
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Statistics data
+
+  /analytics/recent-orders:
+    get:
+      tags: [Analytics]
+      summary: Recent orders (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Recent orders
+
+  /contact:
+    post:
+      tags: [Contact]
+      summary: Submit contact form (public)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, phoneNumber, customerType, howHearAboutUs, message, nearestLocation]
+              properties:
+                fullName:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                phoneNumber:
+                  type: string
+                customerType:
+                  type: string
+                howHearAboutUs:
+                  type: string
+                message:
+                  type: string
+                nearestLocation:
+                  type: string
+      responses:
+        '201':
+          description: Contact message submitted

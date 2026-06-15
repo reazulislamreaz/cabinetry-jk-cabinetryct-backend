@@ -164,37 +164,28 @@ J&K Cabinetry is a comprehensive wholesale cabinetry management system designed 
 
 ## 📖 API Documentation
 
-**Live docs:** [https://api.jkcabinetryct.com/api/v1/docs](https://api.jkcabinetryct.com/api/v1/docs)
+| Resource | URL |
+|----------|-----|
+| **Interactive docs (Swagger UI)** | [/api/v1/docs](https://api.jkcabinetryct.com/api/v1/docs) |
+| **OpenAPI JSON** | [/api/v1/docs.json](https://api.jkcabinetryct.com/api/v1/docs.json) |
+| **Full reference (Markdown)** | [docs/API_DOCUMENTATION.md](./docs/API_DOCUMENTATION.md) |
 
-The API follows RESTful principles and returns JSON responses. All endpoints require proper authentication unless specified otherwise.
+All API routes are prefixed with `/api/v1`. The API returns JSON and uses JWT Bearer authentication unless noted as public.
 
-### Authentication Endpoints
-- `POST /api/auth/register` - Register a new user
-- `POST /api/auth/login` - User login
-- `POST /api/auth/verify-otp` - Verify OTP for email verification
-- `POST /api/auth/forgot-password` - Request password reset
-- `POST /api/auth/reset-password` - Reset password with token
+**Quick start**
 
-### User Management Endpoints
-- `GET /api/users` - Get all users (admin only)
-- `GET /api/users/:id` - Get single user
-- `PUT /api/users/:id` - Update user profile
-- `DELETE /api/users/:id` - Delete user profile
+```bash
+# Login
+curl -X POST https://api.jkcabinetryct.com/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"yourpassword"}'
 
-### Order Management Endpoints
-- `GET /api/orders` - Get all orders
-- `GET /api/orders/:id` - Get single order
-- `POST /api/orders` - Create new order
-- `PUT /api/orders/:id` - Update order
-- `PUT /api/orders/:id/status` - Update order status
-- `DELETE /api/orders/:id` - Delete order
+# Authenticated request
+curl https://api.jkcabinetryct.com/api/v1/user/get-my-profile \
+  -H "Authorization: Bearer <accessToken>"
+```
 
-### Parts Management Endpoints
-- `GET /api/parts` - Get all parts
-- `GET /api/parts/:id` - Get single part
-- `POST /api/parts` - Create new part
-- `PUT /api/parts/:id` - Update part
-- `DELETE /api/parts/:id` - Delete part
+See [docs/API_DOCUMENTATION.md](./docs/API_DOCUMENTATION.md) for the complete endpoint reference, request bodies, roles, Socket.IO events, and error codes.
 
 ## 📧 Email Notifications
 

@@ -49,11 +49,13 @@
     "nodemailer": "^6.9.16",
     "socket.io": "^4.8.1",
     "stripe": "^16.12.0",
+    "swagger-ui-express": "^5.0.1",
     "twilio": "^5.4.2",
     "uuid": "^13.0.0",
     "vercel": "^39.2.2",
     "winston": "^3.8.2",
     "winston-daily-rotate-file": "^4.7.1",
+    "yaml": "^2.9.0",
     "zod": "^3.22.4"
   },
   "devDependencies": {
@@ -72,6 +74,7 @@
     "@types/node-schedule": "^2.1.7",
     "@types/nodemailer": "^6.4.17",
     "@types/socket.io": "^3.0.1",
+    "@types/swagger-ui-express": "^4.1.8",
     "@typescript-eslint/eslint-plugin": "^6.11.0",
     "@typescript-eslint/parser": "^6.11.0",
     "eslint": "^8.53.0",

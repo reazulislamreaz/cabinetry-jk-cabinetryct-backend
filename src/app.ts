@@ -17,6 +17,7 @@ import { config } from './app/config';
 import globalErrorHandler from './app/middlewares/globalErrorhandler';
 import notFound from './app/middlewares/notFound';
 import router from './app/routes';
+import { setupSwagger } from './app/docs/swagger';
 import { logger } from './logger';
 // start of selection
 // end of selection
@@ -213,6 +214,9 @@ app.get('/', (req: Request, res: Response) => {
     documentation: '/api/v1/docs',
   });
 });
+
+// API documentation (Swagger UI)
+setupSwagger(app);
 
 // Application routes
 app.use('/api/v1', router);
