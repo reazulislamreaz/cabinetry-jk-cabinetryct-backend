@@ -1,0 +1,60 @@
+import { Request, Response, NextFunction } from 'express';
+import { promises as fs } from 'fs';
+import path from 'path';
+import convert from 'heic-convert';
+import { StatusCodes } from 'http-status-codes';
+import AppError from '../errors/AppError';
+
+const convertHeicToPngMiddleware = (UPLOADS_FOLDER: string) => {
+  return async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    if (
+      req.file &&
+      (req.file.mimetype === 'image/heic' || req.file.mimetype === 'image/heif')
+    ) {
+      try {
+        const heicBuffer = await fs.readFile(req.file.path);
+
+        // Convert the HEIC buffer to PNG format
+        const pngBuffer = await convert({
+          buffer: heicBuffer.buffer, // Pass the underlying ArrayBuffer
+          format: 'PNG',
+        });
+
+        // Create a new file name based on the original file name and the current date-time
+        const originalFileName = path.basename(
+          req.file.originalname,
+          path.extname(req.file.originalname),
+        );
+        const currentDateTime = new Date()
+          .toISOString()
+          .replace(/:/g, '-')
+          .replace(/\..+/, '');
+        const pngFileName = `${originalFileName}_${currentDateTime}.png`;
+        const pngFilePath = path.join(UPLOADS_FOLDER, pngFileName);
+
+        // Write the converted PNG buffer to a new file
+        await fs.writeFile(pngFilePath, new Uint8Array(pngBuffer));
+
+        // Remove the original HEIC file
+        await fs.unlink(req.file.path);
+
+        // Update file properties for the newly created PNG file
+        req.file.path = pngFilePath;
+        req.file.filename = pngFileName;
+        req.file.mimetype = 'image/png';
+      } catch (error) {
+        throw new AppError(
+          StatusCodes.BAD_REQUEST,
+          'Failed to convert HEIC to PNG.',
+        );
+      }
+    }
+    next();
+  };
+};
+
+export default convertHeicToPngMiddleware;
