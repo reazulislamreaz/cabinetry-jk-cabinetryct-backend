@@ -2,6 +2,15 @@
 
 J&K Cabinetry is a comprehensive wholesale cabinetry management system designed to streamline the ordering, inventory, and customer management processes for premium cabinetry solutions. This backend system provides a robust API for managing users, orders, parts, inventory, and more.
 
+## 🌐 Live URLs
+
+| Service | URL |
+|---------|-----|
+| **This app** (REST API) | [https://api.jkcabinetryct.com/](https://api.jkcabinetryct.com/) |
+| API documentation | [https://api.jkcabinetryct.com/api/v1/docs](https://api.jkcabinetryct.com/api/v1/docs) |
+| Customer frontend | [https://jkcabinetryct.com/](https://jkcabinetryct.com/) |
+| Admin dashboard | [https://dashboard.jkcabinetryct.com/](https://dashboard.jkcabinetryct.com/) |
+
 ## 🚀 Features
 
 ### User Management
@@ -80,7 +89,7 @@ J&K Cabinetry is a comprehensive wholesale cabinetry management system designed 
 
 1. **Clone the repository**
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/reazulislamreaz/jk-cabinetryct-backend.git
    cd jk-cabinetryct-backend
    ```
 
@@ -154,6 +163,8 @@ J&K Cabinetry is a comprehensive wholesale cabinetry management system designed 
    ```
 
 ## 📖 API Documentation
+
+**Live docs:** [https://api.jkcabinetryct.com/api/v1/docs](https://api.jkcabinetryct.com/api/v1/docs)
 
 The API follows RESTful principles and returns JSON responses. All endpoints require proper authentication unless specified otherwise.
 
